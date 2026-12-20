@@ -1,0 +1,187 @@
+{
+  "id": "szCsCntrExtr0001",
+  "name": "CS-C · Contract · 1 Clause extraction (AI) + quote check in code",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Sub-workflow 1 · Clause extraction\nThe free LLM splits the contract (English or Bangla) into clauses, classifies each one (payment, termination, liability, IP, confidentiality, governing law, auto-renewal...) and copies a short exact quote.\n\n**Code then** checks every quote against the contract text, drops duplicates and unknown types, and works out which essential clauses are present. If the AI answer cannot be verified, a code splitter on numbered clauses takes over, so the next steps always run on the real text.",
+        "height": 290,
+        "width": 440,
+        "color": 5
+      },
+      "id": "783a17b1-2cc5-5b24-881f-cfce9f0a513b",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "3200dc9a-d2d7-59b9-a946-1edd22d3a30a",
+      "name": "Called by parent workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#fff;border:1px solid #e6ebf3;border-radius:18px;padding:18px 20px;margin:14px 0;text-align:left;box-shadow:0 12px 32px -20px rgba(16,40,90,.28);color:#2b3a52;line-height:1.55\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 8px;font-size:16.5px;font-weight:700;letter-spacing:-.01em;color:#0f1b2d;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:7px 0;text-align:left;line-height:1.6;color:#2b3a52\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:8px 0 8px 20px;line-height:1.6;color:#2b3a52\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:5px 12px;border-radius:999px;background:' + c + ';color:#fff;font-size:12.5px;font-weight:650;letter-spacing:.01em;box-shadow:0 6px 16px -8px ' + c + '\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;border-collapse:collapse;font-size:14.5px;text-align:left;margin-top:8px\">' + rows.map(r => '<tr><td style=\"color:#5b6b80;padding:9px 12px 9px 0;vertical-align:top;border-top:1px solid #eef2f7;width:38%\">' + esc(r[0]) + '</td><td style=\"padding:9px 0;border-top:1px solid #eef2f7;color:#0f1b2d;font-weight:600\">' + esc(r[1]) + '</td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto;border:1px solid #e6ebf3;border-radius:14px;margin-top:8px\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13.5px;text-align:left\"><tr style=\"background:#f3f6fb\">' + head.map(h => '<th style=\"padding:10px 12px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5b6b80;font-weight:650\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:10px 12px;border-top:1px solid #eef2f7;vertical-align:top;color:#0f1b2d\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:22px 0 6px;padding:14px 16px;border-radius:16px;background:linear-gradient(180deg,#fffaf0,#fff6e0);border:1px solid #f3d995;font-size:13px;text-align:left;line-height:1.6;color:#6b4e00\"><b style=\"display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#b26a00;margin-bottom:4px\">Free-model demo</b>Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<div style=\"margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center\"><a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\" style=\"padding:10px 16px;border-radius:999px;background:linear-gradient(135deg,#0a84ff,#5e5ce6);color:#fff;font-weight:600;font-size:14px;text-decoration:none\">More live demos</a><a href=\"https://saizul.com/contact/\" target=\"_blank\" style=\"padding:10px 16px;border-radius:999px;background:#fff;border:1px solid #d5ddea;color:#0f1b2d;font-weight:600;font-size:14px;text-decoration:none\">Build this for my business</a></div><p style=\"margin-top:14px;font-size:12px;color:#8a97aa;text-align:center;line-height:1.55\">Built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by Saizul Amin. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\nconst ctx = $input.first().json.ctx;\nif (!ctx || !ctx.ok) throw new Error('Skipped because an earlier step failed.');\n\nconst BND = s => String(s).replace(/\\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);\nconst BN2 = s => String(s ?? '').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));\nconst norm = s => BN2(s).toLowerCase().replace(/[^\\p{L}\\p{N}\\p{M}]+/gu, ' ').trim();\nconst KW = {\n  term: /\\b(term of|commenc|period of|duration|valid (for|until)|effective (date|from))|মেয়াদ/i,\n  payment: /\\b(payment|fees?|invoice|price|rent|consideration|remuneration)\\b|ভাড়া|পরিশোধ|টাকা/i,\n  late_fee: /\\b(late (payment|fee)|overdue|interest|penalt)|বিলম্ব|জরিমানা/i,\n  termination: /\\b(terminat|cancel)|বাতিল|বাসা ছাড়|ছেড়ে দিতে|উচ্ছেদ|চুক্তি শেষ/i,\n  notice: /\\bnotice\\b|নোটিশ/i,\n  liability: /\\b(liabilit|liable)|দায়ী|ক্ষতির দায়/i,\n  indemnity: /\\bindemnif|hold harmless|ক্ষতিপূরণ/i,\n  ip: /intellectual property|copyright|\\bownership of (the )?(work|deliverables|source code)|মেধাস্বত্ব/i,\n  confidentiality: /confidential|non-disclosure|গোপনীয়/i,\n  non_compete: /non-?compete|non-?solicit|competitor|competing business|প্রতিযোগী/i,\n  governing_law: /governing law|governed by|laws of|প্রচলিত আইন|আইন অনুযায়ী/i,\n  dispute_resolution: /arbitrat|dispute|\\bcourts?\\b|আদালত|সালিশ|বিরোধ|বিবাদ/i,\n  auto_renewal: /automatic(ally)? renew|auto-?renew|deemed (to be )?renewed|স্বয়ংক্রিয়ভাবে/i,\n  deposit: /\\badvance\\b|security deposit|অগ্রিম|জামানত/i,\n  force_majeure: /force majeure|act of god|দৈব দুর্বিপাক|প্রাকৃতিক দুর্যোগ/i,\n};\nconst KW_ORDER = ['auto_renewal', 'late_fee', 'termination', 'liability', 'indemnity', 'ip', 'confidentiality', 'non_compete', 'governing_law', 'dispute_resolution', 'deposit', 'force_majeure', 'payment', 'notice', 'term'];\nconst NAMES = { parties: 'Parties', term: 'Contract period', payment: 'Payment terms', late_fee: 'Late payment / penalty', termination: 'Termination (how to end it)', notice: 'Notice period',\n  liability: 'Limitation of liability', indemnity: 'Indemnity', ip: 'Ownership of the work (IP)', confidentiality: 'Confidentiality', non_compete: 'Non-compete', governing_law: 'Governing law',\n  dispute_resolution: 'Dispute resolution', auto_renewal: 'Automatic renewal', deposit: 'Advance / security deposit', force_majeure: 'Force majeure', other: 'Other' };\nconst HEAD_RE = /^\\s*((clause|article|section)\\s+\\d+|\\d+(\\.\\d+)*[.)]?\\s|[০-৯]+(\\.[০-৯]+)*[.)।]?\\s|ধারা\\s*[০-৯\\d]+)/i;\nconst splitParas = t => { const out = []; let cur = '';\n  for (const l of String(t).split(/\\n/)) { if (!l.trim()) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }\n    if (HEAD_RE.test(l) && cur.trim()) { out.push(cur.trim()); cur = l; } else cur += (cur ? '\\n' : '') + l; }\n  if (cur.trim()) out.push(cur.trim()); return out.filter(p => p.length > 15); };\nconst ROLE_NAME = { provider: 'service provider', client: 'client', landlord: 'landlord', tenant: 'tenant', employer: 'employer', employee: 'employee', unsure: 'party' };\nconst CT_NAME = { service: 'service agreement', rental: 'rental / lease deed', nda: 'non-disclosure agreement', supply: 'supply / sales agreement', employment: 'employment / consultancy agreement', other: 'contract' };\n\nconst TYPES = ['parties', 'term', 'payment', 'late_fee', 'termination', 'notice', 'liability', 'indemnity', 'ip', 'confidentiality', 'non_compete', 'governing_law', 'dispute_resolution', 'auto_renewal', 'deposit', 'force_majeure', 'other'];\nconst L = ctx.language === 'Bangla' ? 'Bangla in Bengali script' : 'plain English';\nconst prompt = `You are a careful contract analyst in Bangladesh. Split the contract below into its clauses and classify each one. The contract may be in English or Bangla.\\nRules: never invent text that is not in the contract. quote = 8 to 30 words copied EXACTLY from the clause, in the original language and script, without changing a word. ref = the clause number or heading exactly as written (for example \\\"7\\\", \\\"7.2\\\", \\\"ধারা ৫\\\"), or \\\"\\\" if none. type = one of: ${TYPES.join(', ')}. summary = one short sentence in ${L} saying what the clause means for the parties. Personal data was replaced with tags like [phone]; keep the tags.\\nReturn: clauses [{ref, title, type, quote, summary}] (one item per clause, in order, at most 30), parties [{name, role (provider, client, landlord, tenant, employer, employee or other)}], key_terms {start_date, duration, price_or_rent, payment_due, notice_period, governing_law, disputes} where each value is a short phrase copied from the contract, or \\\"\\\" when the contract does not say.\\nContract:\\n\\\"\\\"\\\"${ctx.text}\\\"\\\"\\\"`;\nconst _jp = prompt + \"\\n\\nReturn ONLY one valid JSON object, no markdown, no extra text, with exactly this shape: {\\\"clauses\\\": [{\\\"ref\\\": string, \\\"title\\\": string, \\\"type\\\": string, \\\"quote\\\": string, \\\"summary\\\": string}, ...], \\\"parties\\\": [{\\\"name\\\": string, \\\"role\\\": string}, ...], \\\"key_terms\\\": {\\\"start_date\\\": string, \\\"duration\\\": string, \\\"price_or_rent\\\": string, \\\"payment_due\\\": string, \\\"notice_period\\\": string, \\\"governing_law\\\": string, \\\"disputes\\\": string}}\";\nconst gbody = { model: \"openai/gpt-oss-120b\", temperature: 0.1, reasoning_effort: 'low', max_completion_tokens: 7000, messages: [{ role: 'user', content: _jp }] };\ngbody.response_format = { type: 'json_object' };\n\nreturn [{ json: { ctx, gbody } }];"
+      },
+      "id": "bf237d45-acc3-594a-ae0d-94a504f043b9",
+      "name": "Brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gbody) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "776fa8bb-c16e-5cc3-bda5-84ce6053afda",
+      "name": "Free LLM (Groq gpt-oss → OpenRouter :free)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_CREDENTIAL_ID",
+          "name": "Groq"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $('Brief').item.json.gbody, { model: 'nvidia/nemotron-3-ultra-550b-a55b:free', tools: undefined, reasoning_effort: undefined, max_completion_tokens: undefined, max_tokens: 4000 })) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "f06355bc-0816-529b-941f-586bd3ea2226",
+      "name": "Free LLM (Groq gpt-oss → OpenRouter :free) · fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#fff;border:1px solid #e6ebf3;border-radius:18px;padding:18px 20px;margin:14px 0;text-align:left;box-shadow:0 12px 32px -20px rgba(16,40,90,.28);color:#2b3a52;line-height:1.55\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 8px;font-size:16.5px;font-weight:700;letter-spacing:-.01em;color:#0f1b2d;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:7px 0;text-align:left;line-height:1.6;color:#2b3a52\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:8px 0 8px 20px;line-height:1.6;color:#2b3a52\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:5px 12px;border-radius:999px;background:' + c + ';color:#fff;font-size:12.5px;font-weight:650;letter-spacing:.01em;box-shadow:0 6px 16px -8px ' + c + '\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;border-collapse:collapse;font-size:14.5px;text-align:left;margin-top:8px\">' + rows.map(r => '<tr><td style=\"color:#5b6b80;padding:9px 12px 9px 0;vertical-align:top;border-top:1px solid #eef2f7;width:38%\">' + esc(r[0]) + '</td><td style=\"padding:9px 0;border-top:1px solid #eef2f7;color:#0f1b2d;font-weight:600\">' + esc(r[1]) + '</td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto;border:1px solid #e6ebf3;border-radius:14px;margin-top:8px\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13.5px;text-align:left\"><tr style=\"background:#f3f6fb\">' + head.map(h => '<th style=\"padding:10px 12px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5b6b80;font-weight:650\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:10px 12px;border-top:1px solid #eef2f7;vertical-align:top;color:#0f1b2d\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:22px 0 6px;padding:14px 16px;border-radius:16px;background:linear-gradient(180deg,#fffaf0,#fff6e0);border:1px solid #f3d995;font-size:13px;text-align:left;line-height:1.6;color:#6b4e00\"><b style=\"display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#b26a00;margin-bottom:4px\">Free-model demo</b>Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<div style=\"margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center\"><a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\" style=\"padding:10px 16px;border-radius:999px;background:linear-gradient(135deg,#0a84ff,#5e5ce6);color:#fff;font-weight:600;font-size:14px;text-decoration:none\">More live demos</a><a href=\"https://saizul.com/contact/\" target=\"_blank\" style=\"padding:10px 16px;border-radius:999px;background:#fff;border:1px solid #d5ddea;color:#0f1b2d;font-weight:600;font-size:14px;text-decoration:none\">Build this for my business</a></div><p style=\"margin-top:14px;font-size:12px;color:#8a97aa;text-align:center;line-height:1.55\">Built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by Saizul Amin. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\nconst ctx = $('Brief').first().json.ctx; const r = $input.first().json;\nctx.models = (ctx.models || []).concat(String(r.model || 'free model').replace(/^.*\\//, ''));\n\nconst BND = s => String(s).replace(/\\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);\nconst BN2 = s => String(s ?? '').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));\nconst norm = s => BN2(s).toLowerCase().replace(/[^\\p{L}\\p{N}\\p{M}]+/gu, ' ').trim();\nconst KW = {\n  term: /\\b(term of|commenc|period of|duration|valid (for|until)|effective (date|from))|মেয়াদ/i,\n  payment: /\\b(payment|fees?|invoice|price|rent|consideration|remuneration)\\b|ভাড়া|পরিশোধ|টাকা/i,\n  late_fee: /\\b(late (payment|fee)|overdue|interest|penalt)|বিলম্ব|জরিমানা/i,\n  termination: /\\b(terminat|cancel)|বাতিল|বাসা ছাড়|ছেড়ে দিতে|উচ্ছেদ|চুক্তি শেষ/i,\n  notice: /\\bnotice\\b|নোটিশ/i,\n  liability: /\\b(liabilit|liable)|দায়ী|ক্ষতির দায়/i,\n  indemnity: /\\bindemnif|hold harmless|ক্ষতিপূরণ/i,\n  ip: /intellectual property|copyright|\\bownership of (the )?(work|deliverables|source code)|মেধাস্বত্ব/i,\n  confidentiality: /confidential|non-disclosure|গোপনীয়/i,\n  non_compete: /non-?compete|non-?solicit|competitor|competing business|প্রতিযোগী/i,\n  governing_law: /governing law|governed by|laws of|প্রচলিত আইন|আইন অনুযায়ী/i,\n  dispute_resolution: /arbitrat|dispute|\\bcourts?\\b|আদালত|সালিশ|বিরোধ|বিবাদ/i,\n  auto_renewal: /automatic(ally)? renew|auto-?renew|deemed (to be )?renewed|স্বয়ংক্রিয়ভাবে/i,\n  deposit: /\\badvance\\b|security deposit|অগ্রিম|জামানত/i,\n  force_majeure: /force majeure|act of god|দৈব দুর্বিপাক|প্রাকৃতিক দুর্যোগ/i,\n};\nconst KW_ORDER = ['auto_renewal', 'late_fee', 'termination', 'liability', 'indemnity', 'ip', 'confidentiality', 'non_compete', 'governing_law', 'dispute_resolution', 'deposit', 'force_majeure', 'payment', 'notice', 'term'];\nconst NAMES = { parties: 'Parties', term: 'Contract period', payment: 'Payment terms', late_fee: 'Late payment / penalty', termination: 'Termination (how to end it)', notice: 'Notice period',\n  liability: 'Limitation of liability', indemnity: 'Indemnity', ip: 'Ownership of the work (IP)', confidentiality: 'Confidentiality', non_compete: 'Non-compete', governing_law: 'Governing law',\n  dispute_resolution: 'Dispute resolution', auto_renewal: 'Automatic renewal', deposit: 'Advance / security deposit', force_majeure: 'Force majeure', other: 'Other' };\nconst HEAD_RE = /^\\s*((clause|article|section)\\s+\\d+|\\d+(\\.\\d+)*[.)]?\\s|[০-৯]+(\\.[০-৯]+)*[.)।]?\\s|ধারা\\s*[০-৯\\d]+)/i;\nconst splitParas = t => { const out = []; let cur = '';\n  for (const l of String(t).split(/\\n/)) { if (!l.trim()) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }\n    if (HEAD_RE.test(l) && cur.trim()) { out.push(cur.trim()); cur = l; } else cur += (cur ? '\\n' : '') + l; }\n  if (cur.trim()) out.push(cur.trim()); return out.filter(p => p.length > 15); };\nconst ROLE_NAME = { provider: 'service provider', client: 'client', landlord: 'landlord', tenant: 'tenant', employer: 'employer', employee: 'employee', unsure: 'party' };\nconst CT_NAME = { service: 'service agreement', rental: 'rental / lease deed', nda: 'non-disclosure agreement', supply: 'supply / sales agreement', employment: 'employment / consultancy agreement', other: 'contract' };\n\nif (r && r.error && !r.choices) ctx.models[ctx.models.length - 1] = 'rule-based fallback (free AI busy)';\nconst g = (r && r.error && !r.choices ? null : gjson(r)) || {};\nconst TYPES = ['parties', 'term', 'payment', 'late_fee', 'termination', 'notice', 'liability', 'indemnity', 'ip', 'confidentiality', 'non_compete', 'governing_law', 'dispute_resolution', 'auto_renewal', 'deposit', 'force_majeure', 'other'];\nconst full = ' ' + norm(ctx.text) + ' ';\nconst verify = q => { const n = norm(q); if (n.length < 10) return false; if (full.includes(n)) return true; const w = n.split(' '); if (w.length < 5) return false;\n  let hit = 0, tot = 0; for (let i = 0; i + 5 <= w.length; i += 2) { tot++; if (full.includes(' ' + w.slice(i, i + 5).join(' ') + ' ')) hit++; } return tot > 0 && hit / tot >= 0.6; };\nconst paras = splitParas(ctx.text);\nconst paraOf = q => { const w = norm(q).split(' '); for (let k = 0; k + 4 <= Math.max(4, w.length); k += 2) { const n = w.slice(k, k + 4).join(' '); const p = paras.find(p => (' ' + norm(p) + ' ').includes(' ' + n + ' ')); if (p) return p; } return ''; };\nlet clauses = []; const seen = new Set();\nfor (const c of arr(g.clauses).slice(0, 40)) {\n  let type = String(c.type || '').toLowerCase().trim().replace(/[\\s-]+/g, '_'); if (!TYPES.includes(type)) type = 'other';\n  const quote = clip(String(c.quote || '').replace(/\\s+/g, ' ').trim(), 400), ref = clip(String(c.ref || '').trim(), 30);\n  const key = type + '|' + norm(quote).slice(0, 60); if (!quote || seen.has(key)) continue; seen.add(key);\n  const ok = verify(quote);\n  clauses.push({ ref, title: clip(String(c.title || '').trim(), 80) || NAMES[type], type, quote, summary: clip(c.summary, 280), verified: ok, para: ok ? clip(paraOf(quote), 1500) : '' });\n}\nlet source = 'AI, every quote checked against the contract';\nif (clauses.filter(c => c.verified).length < 3) {\n  source = 'code splitter (the AI answer could not be verified against the text)';\n  clauses = paras.slice(0, 30).map((p, i) => { const type = KW_ORDER.find(k => KW[k].test(p)) || (i === 0 ? 'parties' : 'other');\n    const m = p.match(/^\\s*((clause|article|section)\\s+\\d+|\\d+(\\.\\d+)*|[০-৯]+(\\.[০-৯]+)*|ধারা\\s*[০-৯\\d]+)/i);\n    return { ref: m ? m[1] : '', title: clip(p.split('\\n')[0].replace(HEAD_RE, '').trim(), 70), type, quote: clip(p.replace(/\\s+/g, ' '), 240), summary: '', verified: true, para: clip(p, 1500) }; });\n}\nconst present = {};\nfor (const t of KW_ORDER) present[t] = clauses.some(c => c.type === t && c.verified) ? 'clause' : (KW[t].test(ctx.text) ? 'keyword' : '');\nconst kt = g.key_terms || {}; const key_terms = {};\nfor (const k of ['start_date', 'duration', 'price_or_rent', 'payment_due', 'notice_period', 'governing_law', 'disputes']) { const v = clip(String(kt[k] || '').replace(/\\s+/g, ' ').trim(), 140); key_terms[k] = v && (v.split(' ').length <= 3 || verify(v)) ? v : ''; }\nconst parties = arr(g.parties).slice(0, 4).map(p => ({ name: clip(String(p.name || '').trim(), 90), role: clip(String(p.role || '').toLowerCase().trim(), 20) })).filter(p => p.name && norm(p.name).length >= 3 && full.includes(' ' + norm(p.name) + ' '));\nif (!clauses.length) throw new Error('No clauses could be read from this text. Please paste a real contract with numbered clauses.');\nctx.clauses = clauses; ctx.present = present; ctx.key_terms = key_terms; ctx.parties = parties; ctx.extract_source = source;\nctx.verified_pct = Math.round(100 * clauses.filter(c => c.verified).length / clauses.length);\n\nreturn [{ json: { ctx } }];"
+      },
+      "id": "b6b73807-e901-5b96-87ef-6b7be790a128",
+      "name": "Validate + guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Free LLM (Groq gpt-oss → OpenRouter :free)": {
+      "main": [
+        [
+          {
+            "node": "Validate + guard",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Free LLM (Groq gpt-oss → OpenRouter :free) · fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called by parent workflow": {
+      "main": [
+        [
+          {
+            "node": "Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brief": {
+      "main": [
+        [
+          {
+            "node": "Free LLM (Groq gpt-oss → OpenRouter :free)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Free LLM (Groq gpt-oss → OpenRouter :free) · fallback": {
+      "main": [
+        [
+          {
+            "node": "Validate + guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Dhaka",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
+}
